@@ -10,18 +10,24 @@ import re
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from collections.abc import Iterable
 
 try:
-    from tree_sitter_language_pack import get_parser as get_tree_parser
-except ImportError:  # pragma: no cover
-    get_tree_parser = None
+    from tree_sitter_language_pack import Pack
 
-try:
-    from tree_sitter_language_pack import LanguageRegistry
+    @lru_cache(maxsize=1)
+    def _pack() -> Pack:
+        return Pack.new()
+
+    def _get_tree_parser(language: str) -> object:
+        return _pack().parser(language)
+
+    get_tree_parser = _get_tree_parser
 except ImportError:  # pragma: no cover
-    LanguageRegistry = None
+    Pack = None
+    get_tree_parser = None
 
 try:
     from pygments import lex
@@ -105,10 +111,10 @@ def _tree_sitter_language(path: str) -> str | None:
     return special_names.get(Path(path).name) or _language(path)
 
 def _has_offline_parser(language: str) -> bool:
-    if LanguageRegistry is None:
+    if Pack is None:
         return False
     try:
-        return LanguageRegistry.new().has_parser(language)
+        return _pack().has_parser(language)
     except Exception:
         return False
 
@@ -331,7 +337,7 @@ def scan_repository(root: Path, *, include_untracked: bool = False, exclusions: 
                 comments.append(_comment_record(root, repo_identity, effective_scan_id, path, data, start, end, kind, raw, parser, blame, blame_error, collision))
     config_hash = hashlib.sha256(json.dumps(sorted(exclusion_set)).encode()).hexdigest()
     completed = datetime.now(UTC).isoformat()
-    return {"schemaVersion": SCHEMA_VERSION, "scanId": effective_scan_id, "repoId": repo_identity, "sourceMode": "worktree", "headCommit": head, "worktreeFingerprint": hashlib.sha256("\0".join(f["path"] + str(f["contentSha256"]) for f in files).encode()).hexdigest(), "configHash": config_hash, "extractorVersion": "comment-lens-scanner/0.1.2", "parserVersions": {"tree-sitter-language-pack": "1+", "pygments": "2.17+"}, "startedAt": started, "completedAt": completed, "files": files, "diagnostics": diagnostics, "_comments": comments}
+    return {"schemaVersion": SCHEMA_VERSION, "scanId": effective_scan_id, "repoId": repo_identity, "sourceMode": "worktree", "headCommit": head, "worktreeFingerprint": hashlib.sha256("\0".join(f["path"] + str(f["contentSha256"]) for f in files).encode()).hexdigest(), "configHash": config_hash, "extractorVersion": "comment-lens-scanner/0.1.2", "parserVersions": {"tree-sitter-language-pack": "2+", "pygments": "2.17+"}, "startedAt": started, "completedAt": completed, "files": files, "diagnostics": diagnostics, "_comments": comments}
 
 def write_output(result: dict[str, object], manifest_path: Path, ndjson_path: Path | None = None) -> None:
     manifest = {key: value for key, value in result.items() if key != "_comments"}

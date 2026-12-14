@@ -225,6 +225,26 @@ def test_extract_fallback_tree_sitter_and_pygments() -> None:
             assert res_none == []
 
 
+def test_tree_sitter_pack_v2_integration_and_offline_guard() -> None:
+    assert core.Pack is not None
+    assert core.get_tree_parser is not None
+    core._pack.cache_clear()
+
+    with patch.object(core, "Pack", None):
+        assert core._has_offline_parser("python") is False
+
+    fake_pack = MagicMock()
+    fake_pack.has_parser.side_effect = RuntimeError("cache error")
+    with patch.object(core, "_pack", return_value=fake_pack):
+        assert core._has_offline_parser("python") is False
+
+    results, parser, diags = _extract_fallback(b"# real v2 comment\nx = 1\n", "sample.py")
+    assert parser == "tree-sitter"
+    assert diags == []
+    assert len(results) == 1
+    assert core._has_offline_parser("python") is True
+
+
 def test_comment_record_construction(tmp_path: Path) -> None:
     code = b"def calculateSum(a, b):\n    # helper comment\n    return a + b\n"
     record = _comment_record(
